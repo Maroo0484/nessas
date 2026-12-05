@@ -1,0 +1,1005 @@
+{
+  "entities": {
+    "Admin": {
+      "title": "Admin",
+      "description": "Authorized PC administrator record",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 120,
+          "description": "Verified administrator email address"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Administrator display name"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when admin record was created"
+        }
+      },
+      "required": ["email", "name", "createdAt"]
+    },
+    "Team": {
+      "title": "Team",
+      "description": "Worker affiliation team managed by administrators",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Display name of the flooring repair team"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Optional team note or assigned region"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the team is active for worker registration"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator who created the team"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the team was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the team was last updated"
+        }
+      },
+      "required": ["name", "description", "isActive", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Site": {
+      "title": "Site",
+      "description": "Flooring repair work site with GPS coordinates and attendance geofence radius",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Construction or residential complex site name"
+        },
+        "constructorName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60,
+          "description": "Construction company name (건설사)"
+        },
+        "apartmentName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Apartment complex name (아파트명)"
+        },
+        "address": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200,
+          "description": "Site street address or region label"
+        },
+        "memo": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 300,
+          "description": "Optional field instructions or repair scope memo"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "scheduled", "completed"],
+          "description": "Current lifecycle status of the site"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "WGS84 latitude (-90 to 90) or null if unset"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "WGS84 longitude (-180 to 180) or null if unset"
+        },
+        "allowedRadiusMeters": {
+          "type": "number",
+          "description": "Allowed GPS check-in/out radius in meters (default 300, range 50-5000)"
+        },
+        "dailyRate": {
+          "type": "number",
+          "description": "Daily unit labor rate in KRW (0 to 100000000) or null if unset"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator who created the site"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the site was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the site was last updated"
+        }
+      },
+      "required": ["name", "address", "memo", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Worker": {
+      "title": "Worker",
+      "description": "Registered field worker account keyed by SHA-256 hash of name and normalized phone",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Worker full name"
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 20,
+          "pattern": "^[0-9\\-]+$",
+          "description": "Formatted phone number"
+        },
+        "phoneNormalized": {
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 12,
+          "pattern": "^[0-9]{9,12}$",
+          "description": "Digits-only phone number"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Foreign key referencing /teams/{teamId}"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Snapshot of the selected team display name"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "inactive"],
+          "description": "Account activation state"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the worker signed up"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the worker record was updated"
+        }
+      },
+      "required": ["name", "phone", "phoneNormalized", "teamId", "teamName", "status", "createdAt", "updatedAt"]
+    },
+    "Attendance": {
+      "title": "Attendance",
+      "description": "GPS-verified daily check-in and check-out record for a worker at a site",
+      "type": "object",
+      "properties": {
+        "workerId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Foreign key referencing /workers/{workerId}"
+        },
+        "workerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Worker name snapshot"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Worker team ID snapshot"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Worker team name snapshot"
+        },
+        "siteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Foreign key referencing /sites/{siteId}"
+        },
+        "siteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Site name snapshot"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local work date key YYYY-MM-DD"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["checked_in", "checked_out"],
+          "description": "Attendance lifecycle state"
+        },
+        "allowedRadiusMeters": {
+          "type": "number",
+          "description": "Geofence radius enforced at check-in (default 300m)"
+        },
+        "checkInAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of GPS check-in"
+        },
+        "checkInLat": {
+          "type": "number",
+          "description": "Worker GPS latitude at check-in"
+        },
+        "checkInLng": {
+          "type": "number",
+          "description": "Worker GPS longitude at check-in"
+        },
+        "checkInDistanceMeters": {
+          "type": "number",
+          "description": "Haversine distance in meters from site coordinates at check-in"
+        },
+        "checkInAccuracyMeters": {
+          "type": "number",
+          "description": "Device GPS accuracy in meters at check-in"
+        },
+        "checkOutAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of GPS check-out (null while checked in)"
+        },
+        "checkOutLat": {
+          "type": "number",
+          "description": "Worker GPS latitude at check-out (null while checked in)"
+        },
+        "checkOutLng": {
+          "type": "number",
+          "description": "Worker GPS longitude at check-out (null while checked in)"
+        },
+        "checkOutDistanceMeters": {
+          "type": "number",
+          "description": "Haversine distance in meters at check-out (null while checked in)"
+        },
+        "checkOutAccuracyMeters": {
+          "type": "number",
+          "description": "Device GPS accuracy in meters at check-out (null while checked in)"
+        },
+        "createdByAdmin": {
+          "type": "boolean",
+          "description": "True when the attendance record was manually registered by an office administrator"
+        },
+        "checkOutByAdmin": {
+          "type": "boolean",
+          "description": "True when check-out was manually recorded by an office administrator"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when record was last updated"
+        }
+      },
+      "required": [
+        "workerId",
+        "workerName",
+        "teamId",
+        "teamName",
+        "siteId",
+        "siteName",
+        "dateKey",
+        "status",
+        "allowedRadiusMeters",
+        "checkInAt",
+        "checkInLat",
+        "checkInLng",
+        "checkInDistanceMeters",
+        "checkInAccuracyMeters",
+        "checkOutAt",
+        "checkOutLat",
+        "checkOutLng",
+        "checkOutDistanceMeters",
+        "checkOutAccuracyMeters",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkDropdownSettings": {
+      "title": "WorkDropdownSettings",
+      "description": "Admin-managed dropdown preset lists for work completion reports",
+      "type": "object",
+      "properties": {
+        "locations": { "type": "array", "description": "Location options (max 80)" },
+        "causes": { "type": "array", "description": "Cause options (max 80)" },
+        "defectContents": { "type": "array", "description": "Defect content options (max 80)" },
+        "repairMethods": { "type": "array", "description": "Repair method options (max 80)" },
+        "units": { "type": "array", "description": "Unit options (max 80)" },
+        "quantities": { "type": "array", "description": "Quantity options (max 80)" },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Admin UID who updated dropdown presets"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of last update"
+        }
+      },
+      "required": [
+        "locations",
+        "causes",
+        "defectContents",
+        "repairMethods",
+        "units",
+        "quantities",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "SiteDailyRoster": {
+      "title": "SiteDailyRoster",
+      "description": "Non-PII daily checked-in worker name entry written atomically with GPS check-in",
+      "type": "object",
+      "properties": {
+        "siteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Site ID"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local work date key YYYY-MM-DD"
+        },
+        "workerId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Worker hash ID"
+        },
+        "workerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Worker display name"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Worker team name"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp"
+        }
+      },
+      "required": ["siteId", "dateKey", "workerId", "workerName", "teamName", "createdAt"]
+    },
+    "WorkReport": {
+      "title": "WorkReport",
+      "description": "Unit flooring repair completion confirmation form (완료 확인서) with resident and batch site-manager signatures",
+      "type": "object",
+      "properties": {
+        "siteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Site ID"
+        },
+        "siteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Site name snapshot"
+        },
+        "workDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Work completion date YYYY-MM-DD"
+        },
+        "dong": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Building number (동)"
+        },
+        "ho": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Unit number (호수)"
+        },
+        "completedCount": {
+          "type": "number",
+          "description": "Number of completed A/S reception cases for this unit (1..100)"
+        },
+        "items": {
+          "type": "array",
+          "description": "Repair line items (1..20 entries)"
+        },
+        "photoCount": {
+          "type": "number",
+          "description": "Count of attached completion photos (0..30)"
+        },
+        "workerNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Comma-separated names of today's checked-in workers"
+        },
+        "createdByWorkerId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Submitting worker hash ID"
+        },
+        "createdByWorkerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Submitting worker name"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Team ID"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Team name"
+        },
+        "residentName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Resident signer name entered on confirmation screen"
+        },
+        "residentSignature": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Resident signature PNG data URL or empty string"
+        },
+        "residentSignedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when resident signed (or null)"
+        },
+        "managerName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Site manager name"
+        },
+        "managerSignature": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Site manager signature PNG data URL or empty string"
+        },
+        "managerSignedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when site manager batch-signed (or null)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_manager", "manager_signed"],
+          "description": "Site manager sign-off status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "siteId",
+        "siteName",
+        "workDate",
+        "dong",
+        "ho",
+        "items",
+        "workerNames",
+        "createdByWorkerId",
+        "createdByWorkerName",
+        "teamId",
+        "teamName",
+        "residentSignature",
+        "residentSignedAt",
+        "managerName",
+        "managerSignature",
+        "managerSignedAt",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkOrder": {
+      "title": "WorkOrder",
+      "description": "Unit inspection work order (작업지시서) with repair items, remarks, and bounded photo count (no resident signature)",
+      "type": "object",
+      "properties": {
+        "siteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Site ID"
+        },
+        "siteName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Site name snapshot"
+        },
+        "workDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Inspection date YYYY-MM-DD"
+        },
+        "dong": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Building number (동)"
+        },
+        "ho": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30,
+          "description": "Unit number (호수)"
+        },
+        "items": {
+          "type": "array",
+          "description": "Repair instruction line items (0..20 entries)"
+        },
+        "remarks": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 600,
+          "description": "General notes and work instructions (비고)"
+        },
+        "photoCount": {
+          "type": "number",
+          "description": "Count of attached inspection photos (0..30)"
+        },
+        "workerNames": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "description": "Inspector/worker names"
+        },
+        "createdByWorkerId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Submitting worker hash ID"
+        },
+        "createdByWorkerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Submitting worker name"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Team ID"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Team name"
+        },
+        "managerName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40,
+          "description": "Site manager name for per-order confirmation"
+        },
+        "managerSignature": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 200000,
+          "description": "Site manager signature PNG data URL or empty string"
+        },
+        "managerSignedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when site manager signed this work order (or null)"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending_manager", "manager_signed"],
+          "description": "Per-order site manager sign-off status"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp"
+        }
+      },
+      "required": [
+        "siteId",
+        "siteName",
+        "workDate",
+        "dong",
+        "ho",
+        "items",
+        "remarks",
+        "photoCount",
+        "workerNames",
+        "createdByWorkerId",
+        "createdByWorkerName",
+        "teamId",
+        "teamName",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "WorkOrderPhoto": {
+      "title": "WorkOrderPhoto",
+      "description": "Compressed inspection photo attached to a work order (max 30 per order, <= 300KB each)",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent work order ID"
+        },
+        "siteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Site ID"
+        },
+        "seq": {
+          "type": "number",
+          "description": "Photo sequence index (1..30)"
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Optional short caption for the photo"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 300000,
+          "description": "Compressed JPEG/PNG/WebP data URL"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["orderId", "siteId", "seq", "caption", "dataUrl", "createdAt"]
+    },
+    "WorkReportPhoto": {
+      "title": "WorkReportPhoto",
+      "description": "Compressed completion photo attached to a work completion report (max 30 per report, <= 300KB each)",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent work report ID"
+        },
+        "siteId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Site ID"
+        },
+        "seq": {
+          "type": "number",
+          "description": "Photo sequence index (1..30)"
+        },
+        "caption": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Optional short caption for the photo"
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 25,
+          "maxLength": 300000,
+          "description": "Compressed JPEG/PNG/WebP data URL"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp"
+        }
+      },
+      "required": ["reportId", "siteId", "seq", "caption", "dataUrl", "createdAt"]
+    },
+    "Notice": {
+      "title": "Notice",
+      "description": "Company-wide notice posted by administrators for workers (with optional login popup and pin)",
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Notice headline"
+        },
+        "content": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "description": "Notice body text"
+        },
+        "isActive": {
+          "type": "boolean",
+          "description": "Whether the notice is visible to workers"
+        },
+        "showPopup": {
+          "type": "boolean",
+          "description": "Whether to display this notice as a popup on worker login"
+        },
+        "isPinned": {
+          "type": "boolean",
+          "description": "Whether to pin this notice to the top of the list"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID of the administrator who created the notice"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the notice was created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the notice was last updated"
+        }
+      },
+      "required": ["title", "content", "isActive", "showPopup", "isPinned", "createdBy", "createdAt", "updatedAt"]
+    },
+    "WorkerLocation": {
+      "title": "WorkerLocation",
+      "description": "Latest periodic (30-minute) or attendance-triggered GPS location for an active field worker",
+      "type": "object",
+      "properties": {
+        "workerId": {
+          "type": "string",
+          "minLength": 64,
+          "maxLength": 64,
+          "pattern": "^[a-f0-9]{64}$",
+          "description": "Foreign key referencing /workers/{workerId}"
+        },
+        "workerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "description": "Worker display name snapshot"
+        },
+        "teamId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Worker team ID snapshot"
+        },
+        "teamName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Worker team name snapshot"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "WGS84 latitude (-90 to 90)"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "WGS84 longitude (-180 to 180)"
+        },
+        "accuracyMeters": {
+          "type": "number",
+          "description": "Device GPS accuracy in meters (0 to 10000)"
+        },
+        "activeSiteId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128,
+          "pattern": "^$|^[a-zA-Z0-9_\\-]+$",
+          "description": "Currently checked-in or active site ID (or empty string)"
+        },
+        "activeSiteName": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 100,
+          "description": "Currently checked-in or active site name snapshot (or empty string)"
+        },
+        "isWorking": {
+          "type": "boolean",
+          "description": "Whether the worker is currently checked in at a site"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+          "description": "Local date key YYYY-MM-DD when GPS was reported"
+        },
+        "source": {
+          "type": "string",
+          "enum": ["auto_30m", "check_in", "check_out", "manual"],
+          "description": "Trigger source for this GPS location update"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when location doc was first created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the latest GPS location update"
+        }
+      },
+      "required": [
+        "workerId",
+        "workerName",
+        "teamId",
+        "teamName",
+        "latitude",
+        "longitude",
+        "accuracyMeters",
+        "activeSiteId",
+        "activeSiteName",
+        "isWorking",
+        "dateKey",
+        "source",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/Admin" },
+      "description": "Admin role registry restricted exclusively to verified administrators"
+    },
+    "/teams/{teamId}": {
+      "schema": { "$ref": "#/entities/Team" },
+      "description": "Affiliation teams created and managed by admins; active teams selectable by workers"
+    },
+    "/sites/{siteId}": {
+      "schema": { "$ref": "#/entities/Site" },
+      "description": "Flooring repair sites with GPS coordinates and 300m geofence radius"
+    },
+    "/workers/{workerId}": {
+      "schema": { "$ref": "#/entities/Worker" },
+      "description": "Field worker registrations keyed by 64-char SHA-256 credential hash; list restricted to admins"
+    },
+    "/attendance/{recordId}": {
+      "schema": { "$ref": "#/entities/Attendance" },
+      "description": "GPS-verified daily attendance logs keyed by deterministic att_<56-hex> ID; list restricted to admins"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/WorkDropdownSettings" },
+      "description": "Application settings including admin-configured work report dropdown presets"
+    },
+    "/siteDailyRosters/{rosterId}": {
+      "schema": { "$ref": "#/entities/SiteDailyRoster" },
+      "description": "Non-PII daily checked-in worker roster per site written atomically with GPS check-in"
+    },
+    "/workReports/{reportId}": {
+      "schema": { "$ref": "#/entities/WorkReport" },
+      "description": "Unit flooring repair completion confirmation forms (완료 확인서) with resident and batch manager signatures"
+    },
+    "/workReports/{reportId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/WorkReportPhoto" },
+      "description": "Compressed site completion photos attached to a work report (up to 30 per report)"
+    },
+    "/workOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/WorkOrder" },
+      "description": "Unit inspection work orders (작업지시서) with repair details and remarks"
+    },
+    "/workOrders/{orderId}/photos/{photoId}": {
+      "schema": { "$ref": "#/entities/WorkOrderPhoto" },
+      "description": "Compressed site inspection photos attached to a work order (up to 30 per order)"
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/Notice" },
+      "description": "Admin-managed worker notices with optional login popup display"
+    },
+    "/workerLocations/{workerId}": {
+      "schema": { "$ref": "#/entities/WorkerLocation" },
+      "description": "Latest periodic (30-minute) GPS position per active worker; list restricted strictly to admins"
+    }
+  }
+}

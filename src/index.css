@@ -1,0 +1,157 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Plus Jakarta Sans", "Noto Sans KR", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-brand-50: #f3f6fb;
+  --color-brand-100: #e5ecf7;
+  --color-brand-200: #c8d7ef;
+  --color-brand-600: #23478f;
+  --color-brand-700: #1b3a7a;
+  --color-brand-800: #142952;
+  --color-brand-900: #0d1c3a;
+  --color-timber-50: #faf6f1;
+  --color-timber-100: #f2e8dc;
+  --color-timber-200: #e3ccb2;
+  --color-timber-600: #9a5b25;
+  --color-timber-700: #7f491c;
+  --color-timber-800: #663a17;
+  --color-timber-900: #4d2c12;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    text-rendering: optimizeLegibility;
+  }
+
+  h1, h2, h3 {
+    text-wrap: balance;
+  }
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+}
+
+#ness-print-container {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 10mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  body.ness-printing-active > *:not(#ness-print-container) {
+    display: none !important;
+  }
+
+  body.ness-printing-active > #ness-print-container {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  #ness-print-container .overflow-x-auto,
+  #ness-print-container .overflow-y-auto,
+  #ness-print-container .overflow-hidden {
+    overflow: visible !important;
+  }
+
+  #ness-print-container table {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+
+  #ness-print-container table[aria-label="결재란"] {
+    width: auto !important;
+  }
+
+  #ness-print-container thead {
+    display: table-header-group;
+  }
+
+  #ness-print-container tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  #ness-print-container .print-page-break {
+    break-after: page;
+    page-break-after: always;
+  }
+
+  #ness-print-container .print-sheet-card {
+    box-shadow: none !important;
+    border-radius: 0 !important;
+  }
+
+  #ness-print-container .ness-single-sheet {
+    width: 190mm !important;
+    height: 277mm !important;
+    overflow: hidden !important;
+    position: relative !important;
+    box-sizing: border-box !important;
+  }
+
+  #ness-print-container .ness-two-up-sheet {
+    width: 285mm !important;
+    height: 196mm !important;
+    display: grid !important;
+    grid-template-columns: 139mm 139mm !important;
+    column-gap: 7mm !important;
+    position: relative !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+    align-items: start !important;
+  }
+
+  #ness-print-container .ness-two-up-slot {
+    width: 139mm !important;
+    height: 196mm !important;
+    overflow: hidden !important;
+    position: relative !important;
+    box-sizing: border-box !important;
+  }
+
+  #ness-print-container .ness-two-up-divider {
+    position: absolute !important;
+    top: 0 !important;
+    bottom: 0 !important;
+    left: 142.5mm !important;
+    width: 0 !important;
+    border-left: 1px dashed #cbd5e1 !important;
+    pointer-events: none !important;
+  }
+}

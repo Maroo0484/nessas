@@ -1,0 +1,802 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Global Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidWorkerHashId(id) {
+      return id is string && id.size() == 64 && id.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidAttendanceId(id) {
+      return id is string && id.size() == 60 && id.matches('^att_[a-f0-9]{56}$');
+    }
+
+    function isValidLat(val) {
+      return val is number && val >= -90.0 && val <= 90.0;
+    }
+
+    function isValidLng(val) {
+      return val is number && val >= -180.0 && val <= 180.0;
+    }
+
+    function siteRadiusMeters(siteData) {
+      return ('allowedRadiusMeters' in siteData && siteData.allowedRadiusMeters is number)
+        ? siteData.allowedRadiusMeters
+        : 300.0;
+    }
+
+    function isWithinSiteGeofence(lat, lng, distanceMeters, siteData) {
+      let radius = siteRadiusMeters(siteData);
+      let latDelta = (radius / 110000.0) + 0.0006;
+      let lngDelta = (radius / 65000.0) + 0.0008;
+      return siteData.latitude is number
+        && siteData.longitude is number
+        && distanceMeters >= 0
+        && distanceMeters <= radius
+        && (lat - siteData.latitude) <= latDelta
+        && (siteData.latitude - lat) <= latDelta
+        && (lng - siteData.longitude) <= lngDelta
+        && (siteData.longitude - lng) <= lngDelta;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isPasswordAdmin() {
+      return isSignedIn()
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && exists(/databases/$(database)/documents/admins/$(request.auth.uid));
+    }
+
+    function isVerified() {
+      return isSignedIn() && (
+        request.auth.token.email_verified == true
+        || isPasswordAdmin()
+      );
+    }
+
+    function isBootstrapAdmin() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == 'wlsgus93@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrapAdmin()
+        || (
+          isSignedIn()
+          && request.auth.token.email_verified == true
+          && exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+        )
+        || isPasswordAdmin();
+    }
+
+    // --- Validation Blueprints (verbatim bounds from firebase-blueprint.json) ---
+    function isValidAdmin(data) {
+      return data.keys().hasAll(['email', 'name', 'createdAt'])
+        && data.keys().hasOnly(['email', 'name', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 120
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    function isValidTeam(data) {
+      return data.keys().hasAll(['name', 'description', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'isActive', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 60
+        && data.description is string && data.description.size() <= 200
+        && data.isActive is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteCoords(data) {
+      return (
+        (!('latitude' in data) && !('longitude' in data)) ||
+        (data.latitude == null && data.longitude == null) ||
+        (isValidLat(data.latitude) && isValidLng(data.longitude))
+      ) && (
+        !('allowedRadiusMeters' in data) ||
+        (data.allowedRadiusMeters is number && data.allowedRadiusMeters >= 50 && data.allowedRadiusMeters <= 5000)
+      );
+    }
+
+    function isValidSiteDailyRate(data) {
+      return !('dailyRate' in data)
+        || data.dailyRate == null
+        || (data.dailyRate is number && data.dailyRate >= 0 && data.dailyRate <= 100000000);
+    }
+
+    function isValidSiteExtraInfo(data) {
+      return (!('constructorName' in data) || (data.constructorName is string && data.constructorName.size() <= 60))
+        && (!('apartmentName' in data) || (data.apartmentName is string && data.apartmentName.size() <= 100));
+    }
+
+    function isValidSite(data) {
+      return data.keys().hasAll(['name', 'address', 'memo', 'status', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'name', 'constructorName', 'apartmentName', 'address', 'memo', 'status',
+          'latitude', 'longitude', 'allowedRadiusMeters', 'dailyRate', 'createdBy', 'createdAt', 'updatedAt'
+        ])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && isValidSiteExtraInfo(data)
+        && data.address is string && data.address.size() <= 200
+        && data.memo is string && data.memo.size() <= 300
+        && data.status is string && data.status in ['active', 'scheduled', 'completed']
+        && isValidSiteCoords(data)
+        && isValidSiteDailyRate(data)
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorker(data) {
+      return data.keys().hasAll(['name', 'phone', 'phoneNormalized', 'teamId', 'teamName', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'phone', 'phoneNormalized', 'teamId', 'teamName', 'status', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.phone is string && data.phone.size() >= 9 && data.phone.size() <= 20 && data.phone.matches('^[0-9\\-]+$')
+        && data.phoneNormalized is string && data.phoneNormalized.size() >= 9 && data.phoneNormalized.size() <= 12 && data.phoneNormalized.matches('^[0-9]{9,12}$')
+        && data.teamId is string && data.teamId.size() >= 1 && data.teamId.size() <= 128 && data.teamId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && data.status is string && data.status in ['active', 'inactive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttendanceCheckOutFields(data) {
+      return (
+        data.status == 'checked_in'
+        && data.checkOutAt == null
+        && data.checkOutLat == null
+        && data.checkOutLng == null
+        && data.checkOutDistanceMeters == null
+        && data.checkOutAccuracyMeters == null
+        && (!('checkOutByAdmin' in data) || data.checkOutByAdmin == false)
+      ) || (
+        data.status == 'checked_out'
+        && data.checkOutAt is timestamp
+        && isValidLat(data.checkOutLat)
+        && isValidLng(data.checkOutLng)
+        && data.checkOutDistanceMeters is number && data.checkOutDistanceMeters >= 0 && data.checkOutDistanceMeters <= 5000
+        && data.checkOutAccuracyMeters is number && data.checkOutAccuracyMeters >= 0 && data.checkOutAccuracyMeters <= 10000
+        && (!('checkOutByAdmin' in data) || data.checkOutByAdmin is bool)
+      );
+    }
+
+    function isValidAttendance(data) {
+      return data.keys().hasAll([
+          'workerId', 'workerName', 'teamId', 'teamName', 'siteId', 'siteName',
+          'dateKey', 'status', 'allowedRadiusMeters',
+          'checkInAt', 'checkInLat', 'checkInLng', 'checkInDistanceMeters', 'checkInAccuracyMeters',
+          'checkOutAt', 'checkOutLat', 'checkOutLng', 'checkOutDistanceMeters', 'checkOutAccuracyMeters',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workerId', 'workerName', 'teamId', 'teamName', 'siteId', 'siteName',
+          'dateKey', 'status', 'allowedRadiusMeters',
+          'checkInAt', 'checkInLat', 'checkInLng', 'checkInDistanceMeters', 'checkInAccuracyMeters',
+          'checkOutAt', 'checkOutLat', 'checkOutLng', 'checkOutDistanceMeters', 'checkOutAccuracyMeters',
+          'createdByAdmin', 'checkOutByAdmin',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidWorkerHashId(data.workerId)
+        && data.workerName is string && data.workerName.size() >= 1 && data.workerName.size() <= 40
+        && data.teamId is string && data.teamId.size() >= 1 && data.teamId.size() <= 128 && data.teamId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && data.siteId is string && data.siteId.size() >= 1 && data.siteId.size() <= 128 && data.siteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 100
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.status is string && data.status in ['checked_in', 'checked_out']
+        && data.allowedRadiusMeters is number && data.allowedRadiusMeters >= 50 && data.allowedRadiusMeters <= 5000
+        && data.checkInAt is timestamp
+        && isValidLat(data.checkInLat)
+        && isValidLng(data.checkInLng)
+        && data.checkInDistanceMeters is number && data.checkInDistanceMeters >= 0 && data.checkInDistanceMeters <= 5000
+        && data.checkInAccuracyMeters is number && data.checkInAccuracyMeters >= 0 && data.checkInAccuracyMeters <= 10000
+        && (!('createdByAdmin' in data) || data.createdByAdmin is bool)
+        && isValidAttendanceCheckOutFields(data)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOptionList(arr) {
+      return arr is list
+        && arr.size() <= 80
+        && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 60));
+    }
+
+    function isValidWorkDropdowns(data) {
+      return data.keys().hasAll([
+          'locations', 'causes', 'defectContents', 'repairMethods', 'units', 'quantities',
+          'updatedBy', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'locations', 'causes', 'defectContents', 'repairMethods', 'units', 'quantities',
+          'updatedBy', 'updatedAt'
+        ])
+        && isValidOptionList(data.locations)
+        && isValidOptionList(data.causes)
+        && isValidOptionList(data.defectContents)
+        && isValidOptionList(data.repairMethods)
+        && isValidOptionList(data.units)
+        && isValidOptionList(data.quantities)
+        && data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSiteDailyRoster(data) {
+      return data.keys().hasAll(['siteId', 'dateKey', 'workerId', 'workerName', 'teamName', 'createdAt'])
+        && data.keys().hasOnly(['siteId', 'dateKey', 'workerId', 'workerName', 'teamName', 'createdAt'])
+        && data.siteId is string && data.siteId.size() >= 1 && data.siteId.size() <= 128 && data.siteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && isValidWorkerHashId(data.workerId)
+        && data.workerName is string && data.workerName.size() >= 1 && data.workerName.size() <= 40
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSignatureString(sig) {
+      return sig is string && sig.size() <= 200000
+        && (sig.size() == 0 || sig.matches('^data:image/png;base64,[A-Za-z0-9+/=]+$'));
+    }
+
+    function isValidWorkReport(data) {
+      return data.keys().hasAll([
+          'siteId', 'siteName', 'workDate', 'dong', 'ho', 'items',
+          'workerNames', 'createdByWorkerId', 'createdByWorkerName', 'teamId', 'teamName',
+          'residentSignature', 'residentSignedAt',
+          'managerName', 'managerSignature', 'managerSignedAt',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'siteId', 'siteName', 'workDate', 'dong', 'ho', 'completedCount', 'items', 'photoCount',
+          'workerNames', 'createdByWorkerId', 'createdByWorkerName', 'teamId', 'teamName',
+          'residentName', 'residentSignature', 'residentSignedAt',
+          'managerName', 'managerSignature', 'managerSignedAt',
+          'status', 'createdAt', 'updatedAt'
+        ])
+        && data.siteId is string && data.siteId.size() >= 1 && data.siteId.size() <= 128 && data.siteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 100
+        && data.workDate is string && data.workDate.size() == 10 && data.workDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dong is string && data.dong.size() >= 1 && data.dong.size() <= 30
+        && data.ho is string && data.ho.size() >= 1 && data.ho.size() <= 30
+        && (!('completedCount' in data) || (data.completedCount is int && data.completedCount >= 1 && data.completedCount <= 100))
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 20 && data.items[0] is map
+        && (!('photoCount' in data) || (data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 30))
+        && data.workerNames is string && data.workerNames.size() >= 1 && data.workerNames.size() <= 200
+        && isValidWorkerHashId(data.createdByWorkerId)
+        && data.createdByWorkerName is string && data.createdByWorkerName.size() >= 1 && data.createdByWorkerName.size() <= 40
+        && data.teamId is string && data.teamId.size() >= 1 && data.teamId.size() <= 128 && data.teamId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && (!('residentName' in data) || (data.residentName is string && data.residentName.size() <= 40))
+        && isValidSignatureString(data.residentSignature)
+        && (data.residentSignedAt == null || data.residentSignedAt is timestamp)
+        && data.managerName is string && data.managerName.size() <= 40
+        && isValidSignatureString(data.managerSignature)
+        && (data.managerSignedAt == null || data.managerSignedAt is timestamp)
+        && data.status is string && data.status in ['pending_manager', 'manager_signed']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPhotoDataUrl(val) {
+      return val is string
+        && val.size() >= 25
+        && val.size() <= 300000
+        && val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$');
+    }
+
+    function isValidWorkOrder(data) {
+      return data.keys().hasAll([
+          'siteId', 'siteName', 'workDate', 'dong', 'ho', 'items', 'remarks', 'photoCount',
+          'workerNames', 'createdByWorkerId', 'createdByWorkerName', 'teamId', 'teamName',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'siteId', 'siteName', 'workDate', 'dong', 'ho', 'items', 'remarks', 'photoCount',
+          'workerNames', 'createdByWorkerId', 'createdByWorkerName', 'teamId', 'teamName',
+          'managerName', 'managerSignature', 'managerSignedAt', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.siteId is string && data.siteId.size() >= 1 && data.siteId.size() <= 128 && data.siteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.siteName is string && data.siteName.size() >= 1 && data.siteName.size() <= 100
+        && data.workDate is string && data.workDate.size() == 10 && data.workDate.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.dong is string && data.dong.size() >= 1 && data.dong.size() <= 30
+        && data.ho is string && data.ho.size() >= 1 && data.ho.size() <= 30
+        && data.items is list && data.items.size() <= 20 && (data.items.size() == 0 || data.items[0] is map)
+        && data.remarks is string && data.remarks.size() <= 600
+        && data.photoCount is int && data.photoCount >= 0 && data.photoCount <= 30
+        && data.workerNames is string && data.workerNames.size() >= 1 && data.workerNames.size() <= 200
+        && isValidWorkerHashId(data.createdByWorkerId)
+        && data.createdByWorkerName is string && data.createdByWorkerName.size() >= 1 && data.createdByWorkerName.size() <= 40
+        && data.teamId is string && data.teamId.size() >= 1 && data.teamId.size() <= 128 && data.teamId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && (!('managerName' in data) || (data.managerName is string && data.managerName.size() <= 40))
+        && (!('managerSignature' in data) || isValidSignatureString(data.managerSignature))
+        && (!('managerSignedAt' in data) || data.managerSignedAt == null || data.managerSignedAt is timestamp)
+        && (!('status' in data) || (data.status is string && data.status in ['pending_manager', 'manager_signed']))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkOrderPhoto(data, orderId) {
+      return data.keys().hasAll(['orderId', 'siteId', 'seq', 'caption', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['orderId', 'siteId', 'seq', 'caption', 'dataUrl', 'createdAt'])
+        && data.orderId == orderId
+        && data.siteId is string && data.siteId.size() >= 1 && data.siteId.size() <= 128 && data.siteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.seq is int && data.seq >= 1 && data.seq <= 30
+        && data.caption is string && data.caption.size() <= 100
+        && isValidPhotoDataUrl(data.dataUrl)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWorkReportPhoto(data, reportId) {
+      return data.keys().hasAll(['reportId', 'siteId', 'seq', 'caption', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['reportId', 'siteId', 'seq', 'caption', 'dataUrl', 'createdAt'])
+        && data.reportId == reportId
+        && data.siteId is string && data.siteId.size() >= 1 && data.siteId.size() <= 128 && data.siteId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.seq is int && data.seq >= 1 && data.seq <= 30
+        && data.caption is string && data.caption.size() <= 100
+        && isValidPhotoDataUrl(data.dataUrl)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidNotice(data) {
+      return data.keys().hasAll(['title', 'content', 'isActive', 'showPopup', 'isPinned', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['title', 'content', 'isActive', 'showPopup', 'isPinned', 'createdBy', 'createdAt', 'updatedAt'])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 100
+        && data.content is string && data.content.size() >= 1 && data.content.size() <= 2000
+        && data.isActive is bool
+        && data.showPopup is bool
+        && data.isPinned is bool
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 && data.createdBy.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidWorkerLocation(data) {
+      return data.keys().hasAll([
+          'workerId', 'workerName', 'teamId', 'teamName',
+          'latitude', 'longitude', 'accuracyMeters',
+          'activeSiteId', 'activeSiteName', 'isWorking',
+          'dateKey', 'source', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'workerId', 'workerName', 'teamId', 'teamName',
+          'latitude', 'longitude', 'accuracyMeters',
+          'activeSiteId', 'activeSiteName', 'isWorking',
+          'dateKey', 'source', 'createdAt', 'updatedAt'
+        ])
+        && isValidWorkerHashId(data.workerId)
+        && data.workerName is string && data.workerName.size() >= 1 && data.workerName.size() <= 40
+        && data.teamId is string && data.teamId.size() >= 1 && data.teamId.size() <= 128 && data.teamId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.teamName is string && data.teamName.size() >= 1 && data.teamName.size() <= 60
+        && isValidLat(data.latitude)
+        && isValidLng(data.longitude)
+        && data.accuracyMeters is number && data.accuracyMeters >= 0 && data.accuracyMeters <= 10000
+        && data.activeSiteId is string && data.activeSiteId.size() <= 128 && data.activeSiteId.matches('^$|^[a-zA-Z0-9_\\-]+$')
+        && data.activeSiteName is string && data.activeSiteName.size() <= 100
+        && data.isWorking is bool
+        && data.dateKey is string && data.dateKey.size() == 10 && data.dateKey.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && data.source is string && data.source in ['auto_30m', 'check_in', 'check_out', 'manual']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection: /admins/{adminUid} ---
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (
+        adminUid == request.auth.uid
+        || (isVerified() && isAdmin())
+      );
+      allow list: if isVerified() && isAdmin();
+      allow create: if isVerified()
+        && isValidId(adminUid)
+        && isValidAdmin(incoming())
+        && incoming().createdAt == request.time
+        && isAdmin();
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(adminUid) && adminUid != request.auth.uid && isAdmin();
+    }
+
+    // --- Collection: /teams/{teamId} ---
+    match /teams/{teamId} {
+      allow get: if isValidId(teamId) && ((resource != null && existing().isActive == true) || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+      allow create: if isVerified()
+        && isValidId(teamId)
+        && isValidTeam(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified()
+        && isValidId(teamId)
+        && isValidTeam(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'isActive', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(teamId) && isAdmin();
+    }
+
+    // --- Collection: /sites/{siteId} ---
+    match /sites/{siteId} {
+      allow get: if isValidId(siteId) && ((resource != null && existing().status in ['active', 'scheduled']) || isAdmin());
+      allow list: if existing().status in ['active', 'scheduled'] || isAdmin();
+      allow create: if isVerified()
+        && isValidId(siteId)
+        && isValidSite(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified()
+        && isValidId(siteId)
+        && isValidSite(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'completed' || isAdmin())
+        && isAdmin()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'constructorName', 'apartmentName', 'address', 'memo', 'status',
+            'latitude', 'longitude', 'allowedRadiusMeters', 'dailyRate', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(siteId) && isAdmin();
+    }
+
+    // --- Collection: /workers/{workerId} ---
+    match /workers/{workerId} {
+      allow get: if isValidId(workerId) && (isValidWorkerHashId(workerId) || isAdmin());
+      allow list: if isVerified() && isAdmin();
+      allow create: if isValidWorkerHashId(workerId)
+        && isValidWorker(incoming())
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/teams/$(incoming().teamId))
+        && get(/databases/$(database)/documents/teams/$(incoming().teamId)).data.isActive == true;
+      allow update: if isVerified()
+        && isValidId(workerId)
+        && isValidWorker(incoming())
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'phoneNormalized', 'teamId', 'teamName', 'status', 'updatedAt'])
+        )
+        && (
+          !incoming().diff(existing()).affectedKeys().hasAny(['teamId'])
+          || exists(/databases/$(database)/documents/teams/$(incoming().teamId))
+        );
+      allow delete: if isVerified() && isValidId(workerId) && isAdmin();
+    }
+
+    // --- Collection: /attendance/{recordId} ---
+    match /attendance/{recordId} {
+      // Single-doc get requires knowing exact deterministic att_<56-hex> hash or being Admin
+      allow get: if isValidId(recordId) && (isValidAttendanceId(recordId) || isAdmin());
+      // Listing all attendance logs is strictly Admin-only
+      allow list: if isVerified() && isAdmin();
+      // Worker GPS Check-In (300m geofence) or Verified Admin manual registration
+      allow create: if isValidAttendanceId(recordId)
+        && isValidAttendance(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().status == 'checked_in'
+            && incoming().checkInAt == request.time
+            && (!('createdByAdmin' in incoming()) || incoming().createdByAdmin == false)
+            && (!('checkOutByAdmin' in incoming()) || incoming().checkOutByAdmin == false)
+            && exists(/databases/$(database)/documents/workers/$(incoming().workerId))
+            && get(/databases/$(database)/documents/workers/$(incoming().workerId)).data.status == 'active'
+            && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+            && get(/databases/$(database)/documents/sites/$(incoming().siteId)).data.status in ['active', 'scheduled']
+            && incoming().allowedRadiusMeters == siteRadiusMeters(get(/databases/$(database)/documents/sites/$(incoming().siteId)).data)
+            && isWithinSiteGeofence(
+              incoming().checkInLat,
+              incoming().checkInLng,
+              incoming().checkInDistanceMeters,
+              get(/databases/$(database)/documents/sites/$(incoming().siteId)).data
+            )
+          ) || (
+            isVerified()
+            && isAdmin()
+            && exists(/databases/$(database)/documents/workers/$(incoming().workerId))
+            && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+          )
+        );
+      // Worker GPS Check-Out (terminal state locked once checked_out) or Admin override
+      allow update: if isValidId(recordId)
+        && isValidAttendance(incoming())
+        && incoming().workerId == existing().workerId
+        && incoming().siteId == existing().siteId
+        && incoming().dateKey == existing().dateKey
+        && incoming().checkInAt == existing().checkInAt
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isValidAttendanceId(recordId)
+            && existing().status == 'checked_in'
+            && incoming().status == 'checked_out'
+            && incoming().checkOutAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'checkOutAt', 'checkOutLat', 'checkOutLng',
+              'checkOutDistanceMeters', 'checkOutAccuracyMeters', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/workers/$(existing().workerId))
+            && get(/databases/$(database)/documents/workers/$(existing().workerId)).data.status == 'active'
+            && exists(/databases/$(database)/documents/sites/$(existing().siteId))
+            && isWithinSiteGeofence(
+              incoming().checkOutLat,
+              incoming().checkOutLng,
+              incoming().checkOutDistanceMeters,
+              get(/databases/$(database)/documents/sites/$(existing().siteId)).data
+            )
+          ) || (
+            isVerified() && isAdmin()
+          )
+        );
+      allow delete: if isVerified() && isValidId(recordId) && isAdmin();
+    }
+
+    // --- Collection: /settings/{settingId} ---
+    match /settings/{settingId} {
+      allow get: if settingId == 'workDropdowns';
+      allow list: if isVerified() && isAdmin();
+      allow create, update: if isVerified()
+        && settingId == 'workDropdowns'
+        && isValidWorkDropdowns(incoming())
+        && incoming().updatedBy == request.auth.uid
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow delete: if false;
+    }
+
+    // --- Collection: /siteDailyRosters/{rosterId} ---
+    match /siteDailyRosters/{rosterId} {
+      allow get: if isValidId(rosterId) && (isValidAttendanceId(rosterId) || isAdmin());
+      allow list: if (existing().siteId is string && existing().dateKey is string) || isAdmin();
+      allow create: if isValidAttendanceId(rosterId)
+        && isValidSiteDailyRoster(incoming())
+        && incoming().createdAt == request.time
+        && exists(/databases/$(database)/documents/workers/$(incoming().workerId))
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId))
+        && existsAfter(/databases/$(database)/documents/attendance/$(rosterId));
+      allow update: if false;
+      allow delete: if isVerified() && isValidId(rosterId) && isAdmin();
+    }
+
+    // --- Collection: /workReports/{reportId} ---
+    match /workReports/{reportId} {
+      allow get: if isValidId(reportId) && ((resource != null && existing().siteId is string) || isAdmin());
+      allow list: if (existing().siteId is string && existing().status in ['pending_manager', 'manager_signed']) || isAdmin();
+      allow create: if isValidId(reportId)
+        && isValidWorkReport(incoming())
+        && incoming().status == 'pending_manager'
+        && incoming().managerSignature == ''
+        && incoming().managerSignedAt == null
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/workers/$(incoming().createdByWorkerId))
+        && get(/databases/$(database)/documents/workers/$(incoming().createdByWorkerId)).data.status == 'active'
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId));
+      allow update: if isValidId(reportId)
+        && isValidWorkReport(incoming())
+        && incoming().siteId == existing().siteId
+        && incoming().createdByWorkerId == existing().createdByWorkerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            existing().status == 'pending_manager'
+            && incoming().status == 'pending_manager'
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'dong', 'ho', 'completedCount', 'workDate', 'items', 'photoCount', 'workerNames',
+              'residentName', 'residentSignature', 'residentSignedAt', 'updatedAt'
+            ])
+          ) || (
+            existing().status == 'pending_manager'
+            && incoming().status == 'manager_signed'
+            && incoming().managerSignature.size() > 20
+            && incoming().managerSignedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'managerName', 'managerSignature', 'managerSignedAt', 'updatedAt'
+            ])
+          ) || (
+            isVerified() && isAdmin()
+          )
+        );
+      allow delete: if isVerified() && isValidId(reportId) && isAdmin();
+
+      // Subcollection: /workReports/{reportId}/photos/{photoId} (Max 30 compressed photos)
+      match /photos/{photoId} {
+        allow get: if isValidId(reportId) && isValidId(photoId)
+          && (exists(/databases/$(database)/documents/workReports/$(reportId)) || isAdmin());
+        allow list: if (existing().reportId == reportId && existing().siteId is string) || isAdmin();
+        allow create: if isValidId(reportId)
+          && isValidId(photoId)
+          && isValidWorkReportPhoto(incoming(), reportId)
+          && incoming().createdAt == request.time
+          && (
+            exists(/databases/$(database)/documents/workReports/$(reportId))
+            || existsAfter(/databases/$(database)/documents/workReports/$(reportId))
+          );
+        allow update: if isValidId(reportId)
+          && isValidId(photoId)
+          && isValidWorkReportPhoto(incoming(), reportId)
+          && incoming().reportId == existing().reportId
+          && incoming().siteId == existing().siteId
+          && incoming().createdAt == existing().createdAt
+          && exists(/databases/$(database)/documents/workReports/$(reportId))
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['seq', 'caption'])
+            || (isVerified() && isAdmin())
+          );
+        allow delete: if isValidId(reportId) && isValidId(photoId)
+          && (exists(/databases/$(database)/documents/workReports/$(reportId)) || isAdmin());
+      }
+    }
+
+    // --- Collection: /workOrders/{orderId} (세대확인 작업지시서) ---
+    match /workOrders/{orderId} {
+      allow get: if isValidId(orderId) && ((resource != null && existing().siteId is string) || isAdmin());
+      allow list: if (existing().siteId is string && existing().workDate is string) || isAdmin();
+      allow create: if isValidId(orderId)
+        && isValidWorkOrder(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/workers/$(incoming().createdByWorkerId))
+        && get(/databases/$(database)/documents/workers/$(incoming().createdByWorkerId)).data.status == 'active'
+        && exists(/databases/$(database)/documents/sites/$(incoming().siteId));
+      allow update: if isValidId(orderId)
+        && isValidWorkOrder(incoming())
+        && incoming().siteId == existing().siteId
+        && incoming().createdByWorkerId == existing().createdByWorkerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'dong', 'ho', 'workDate', 'items', 'remarks', 'photoCount', 'workerNames',
+              'managerName', 'managerSignature', 'managerSignedAt', 'status', 'updatedAt'
+            ])
+            && (
+              !('status' in incoming())
+              || incoming().status == 'pending_manager'
+              || (
+                incoming().status == 'manager_signed'
+                && 'managerSignature' in incoming()
+                && incoming().managerSignature.size() > 20
+                && 'managerSignedAt' in incoming()
+                && incoming().managerSignedAt is timestamp
+              )
+            )
+          ) || (
+            isVerified() && isAdmin()
+          )
+        );
+      allow delete: if isVerified() && isValidId(orderId) && isAdmin();
+
+      // Subcollection: /workOrders/{orderId}/photos/{photoId} (Max 30 compressed photos)
+      match /photos/{photoId} {
+        allow get: if isValidId(orderId) && isValidId(photoId)
+          && (exists(/databases/$(database)/documents/workOrders/$(orderId)) || isAdmin());
+        allow list: if (existing().orderId == orderId && existing().siteId is string) || isAdmin();
+        allow create: if isValidId(orderId)
+          && isValidId(photoId)
+          && isValidWorkOrderPhoto(incoming(), orderId)
+          && incoming().createdAt == request.time
+          && (
+            exists(/databases/$(database)/documents/workOrders/$(orderId))
+            || existsAfter(/databases/$(database)/documents/workOrders/$(orderId))
+          );
+        allow update: if isValidId(orderId)
+          && isValidId(photoId)
+          && isValidWorkOrderPhoto(incoming(), orderId)
+          && incoming().orderId == existing().orderId
+          && incoming().siteId == existing().siteId
+          && incoming().createdAt == existing().createdAt
+          && exists(/databases/$(database)/documents/workOrders/$(orderId))
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['seq', 'caption'])
+            || (isVerified() && isAdmin())
+          );
+        allow delete: if isValidId(orderId) && isValidId(photoId)
+          && (exists(/databases/$(database)/documents/workOrders/$(orderId)) || isAdmin());
+      }
+    }
+
+    // --- Collection: /notices/{noticeId} (공지사항) ---
+    match /notices/{noticeId} {
+      allow get: if isValidId(noticeId) && ((resource != null && existing().isActive == true) || isAdmin());
+      allow list: if existing().isActive == true || isAdmin();
+      allow create: if isVerified()
+        && isValidId(noticeId)
+        && isValidNotice(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdmin();
+      allow update: if isVerified()
+        && isValidId(noticeId)
+        && isValidNotice(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isAdmin()
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'content', 'isActive', 'showPopup', 'isPinned', 'updatedAt'
+          ])
+        );
+      allow delete: if isVerified() && isValidId(noticeId) && isAdmin();
+    }
+
+    // --- Collection: /workerLocations/{workerId} (작업자 현재위치) ---
+    match /workerLocations/{workerId} {
+      // Single-doc get requires knowing exact 64-char worker hash or being Admin
+      allow get: if isValidId(workerId) && (isValidWorkerHashId(workerId) || isAdmin());
+      // Listing all worker GPS positions is strictly Admin-only
+      allow list: if isVerified() && isAdmin();
+      // Active worker creates initial location document keyed by own workerId
+      allow create: if isValidWorkerHashId(workerId)
+        && isValidWorkerLocation(incoming())
+        && incoming().workerId == workerId
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/workers/$(workerId))
+        && get(/databases/$(database)/documents/workers/$(workerId)).data.status == 'active';
+      // Active worker updates own periodic GPS location or Admin override
+      allow update: if isValidId(workerId)
+        && isValidWorkerLocation(incoming())
+        && incoming().workerId == existing().workerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (
+            isValidWorkerHashId(workerId)
+            && incoming().workerId == workerId
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'workerName', 'teamId', 'teamName',
+              'latitude', 'longitude', 'accuracyMeters',
+              'activeSiteId', 'activeSiteName', 'isWorking',
+              'dateKey', 'source', 'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/workers/$(workerId))
+            && get(/databases/$(database)/documents/workers/$(workerId)).data.status == 'active'
+          ) || (
+            isVerified() && isAdmin()
+          )
+        );
+      allow delete: if isVerified() && isValidId(workerId) && isAdmin();
+    }
+  }
+}

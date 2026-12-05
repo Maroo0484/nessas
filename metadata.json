@@ -1,0 +1,6 @@
+{
+  "name": "마루케어 - 마루보수 현장관리",
+  "description": "관리자(PC)와 작업자(모바일)가 소속팀·현장·GPS 출퇴근 및 보수 작업을 실시간으로 관리하는 마루보수 전용 앱입니다.",
+  "requestFramePermissions": ["geolocation", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
